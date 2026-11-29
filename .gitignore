@@ -1,0 +1,15 @@
+# Your API key never goes on GitHub.
+key.txt
+*.key
+.env
+.env.*
+
+# Private notes (application draft)
+APPLICATION.md
+
+node_modules/
+.DS_Store
+Thumbs.db
+
+# Synced trade files (your trading data)
+myfundedperps-journal-*.json

@@ -1,0 +1,10 @@
+{
+  "pollSeconds": 15,
+  "warnAtPercentLeft": 50,
+  "dangerAtPercentLeft": 25,
+  "warnAtDollarsLeft": 0,
+  "desktopNotifications": true,
+  "sound": true,
+  "onlyAccounts": [],
+  "popupBox": "danger"
+}

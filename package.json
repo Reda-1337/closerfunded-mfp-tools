@@ -1,0 +1,12 @@
+{
+  "name": "mfp-risk-alert",
+  "version": "0.1.0",
+  "description": "Read-only alerts before you hit the daily loss or max loss floor on MyFundedPerps accounts.",
+  "type": "module",
+  "bin": { "mfp-risk-alert": "risk-alert.mjs" },
+  "scripts": { "start": "node risk-alert.mjs" },
+  "engines": { "node": ">=18" },
+  "license": "MIT",
+  "homepage": "https://closerfunded.com",
+  "keywords": ["myfundedperps", "prop-firm", "risk", "drawdown", "daily-loss", "alerts"]
+}
