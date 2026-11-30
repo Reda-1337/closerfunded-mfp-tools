@@ -1,0 +1,149 @@
+//@version=6
+// Closer Funded Prop Risk Guard
+// Free from https://closerfunded.com - MIT licence.
+// Shows how big your next trade can be, and the price where it would hit your
+// daily loss limit or max loss, before you click buy or sell.
+// It only reads the chart. It can't see your account or place trades, so type
+// in your own numbers (defaults: MyFundedPerps Elite 10K, 3% DLL).
+indicator("Closer Prop Risk Guard", shorttitle = "Risk Guard", overlay = true, max_lines_count = 20, max_labels_count = 20)
+
+// ---------- inputs ----------
+const string G_ACC = "Your account"
+accSize   = input.float(10000, "Starting balance ($)", minval = 1, group = G_ACC)
+dllPct    = input.float(3.0, "Daily loss limit (% of starting balance, 0 = none)", minval = 0, step = 0.5, group = G_ACC)
+mllPct    = input.float(5.0, "Max loss limit (% of starting balance, static)", minval = 0, step = 0.5, group = G_ACC)
+equityNow = input.float(0, "Current equity ($, 0 = starting balance)", minval = 0, group = G_ACC, tooltip = "Equity including open trades. Used for the max loss room.")
+todayPnl  = input.float(0, "Today's P&L so far ($, include open trades)", group = G_ACC, tooltip = "Negative if you are down today. Used for the daily loss room.")
+
+const string G_TRADE = "Next trade"
+dir       = input.string("Long", "Direction", options = ["Long", "Short"], group = G_TRADE)
+entryIn   = input.float(0, "Entry price (0 = current price)", minval = 0, group = G_TRADE)
+stopMode  = input.string("Price distance", "Stop by", options = ["Price distance", "ATR"], group = G_TRADE)
+stopDistIn = input.float(5.0, "Stop distance in price", minval = 0, group = G_TRADE, tooltip = "For example 5 means a $5 move on gold.")
+atrLen    = input.int(14, "ATR length", minval = 1, group = G_TRADE)
+atrMult   = input.float(1.5, "ATR multiple", minval = 0.1, step = 0.1, group = G_TRADE)
+riskMode  = input.string("% of starting balance", "Risk per trade in", options = ["% of starting balance", "Dollars"], group = G_TRADE)
+riskIn    = input.float(0.5, "Risk per trade", minval = 0, step = 0.1, group = G_TRADE)
+roomShare = input.float(50, "Never risk more than this % of the daily room left", minval = 1, maxval = 100, group = G_TRADE, tooltip = "Keeps one stop-out from ending your day.")
+rr        = input.float(2.0, "Target (reward : risk)", minval = 0, step = 0.5, group = G_TRADE)
+feePct    = input.float(0.005, "Fee per fill (%)", minval = 0, step = 0.001, group = G_TRADE, tooltip = "0.005% is the gold and oil rate on MyFundedPerps Elite.")
+
+const string G_LOOK = "Display"
+showLines = input.bool(true, "Draw lines on the chart", group = G_LOOK)
+showLimit = input.bool(true, "Draw the daily and max loss prices", group = G_LOOK)
+tablePos  = input.string("Top right", "Panel position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = G_LOOK)
+
+// ---------- maths ----------
+atrVal  = ta.atr(atrLen)
+isLong  = dir == "Long"
+entry   = entryIn > 0 ? entryIn : close
+stopD   = stopMode == "ATR" ? atrVal * atrMult : stopDistIn
+eq      = equityNow > 0 ? equityNow : accSize
+
+dllAllow = accSize * dllPct / 100
+hasDll   = dllPct > 0
+dailyRoom = hasDll ? dllAllow + todayPnl : na
+maxRoom   = eq - (accSize - accSize * mllPct / 100)
+room      = hasDll ? math.min(dailyRoom, maxRoom) : maxRoom
+
+wantRisk  = riskMode == "Dollars" ? riskIn : accSize * riskIn / 100
+capRisk   = hasDll ? math.max(0, dailyRoom) * roomShare / 100 : wantRisk
+riskUsd   = math.max(0, math.min(wantRisk, capRisk, math.max(0, room)))
+capped    = riskUsd < wantRisk
+
+stopPx    = isLong ? entry - stopD : entry + stopD
+// Loss per unit if stopped: the move plus a fee on the way in and on the way out.
+lossPerUnit = stopD + entry * feePct / 100 + stopPx * feePct / 100
+units      = lossPerUnit > 0 ? riskUsd / lossPerUnit : 0.0
+notional  = units * entry
+lev       = accSize > 0 ? notional / accSize : 0.0
+targetPx  = isLong ? entry + stopD * rr : entry - stopD * rr
+
+limitPx(float r) =>
+    float p = na
+    if units > 0 and not na(r) and r > 0
+        p := isLong ? entry - r / units : entry + r / units
+    p
+dailyPx = limitPx(dailyRoom)
+maxPx   = limitPx(maxRoom)
+tradesLeft = riskUsd > 0 and hasDll ? math.floor(math.max(0, dailyRoom) / riskUsd) : na
+
+// ---------- formatting ----------
+usd(float v) => na(v) ? "-" : (v < 0 ? "-$" : "$") + str.tostring(math.abs(v), "#,##0.00")
+px(float v)  => na(v) ? "-" : str.tostring(v, format.mintick)
+qty(float v) => v >= 100 ? str.tostring(v, "#,##0") : v >= 1 ? str.tostring(v, "#,##0.00") : str.tostring(v, "0.0000")
+
+cGood = color.new(#2fbf71, 0)
+cBad  = color.new(#e5484d, 0)
+cWarn = color.new(#f5b83d, 0)
+cText = color.new(#e8e6e1, 0)
+cMute = color.new(#9a978f, 0)
+cBg   = color.new(#14161a, 8)
+
+// ---------- lines ----------
+var line lEntry = na
+var line lStop = na
+var line lTarget = na
+var line lDaily = na
+var line lMax = na
+var label tEntry = na
+var label tStop = na
+var label tTarget = na
+var label tDaily = na
+var label tMax = na
+
+mark(line ln, label lb, float y, color c, string txt, string st) =>
+    line.delete(ln)
+    label.delete(lb)
+    line nl = na
+    label nb = na
+    if not na(y)
+        nl := line.new(bar_index - 30, y, bar_index + 12, y, color = c, width = 1, style = st)
+        nb := label.new(bar_index + 12, y, txt, style = label.style_label_left, color = color.new(c, 75), textcolor = c, size = size.small)
+    [nl, nb]
+
+if barstate.islast
+    if showLines
+        [a1, b1] = mark(lEntry, tEntry, entry, cMute, "Entry " + px(entry), line.style_solid)
+        lEntry := a1
+        tEntry := b1
+        [a2, b2] = mark(lStop, tStop, stopPx, cWarn, "Stop " + px(stopPx) + "  -" + usd(riskUsd), line.style_solid)
+        lStop := a2
+        tStop := b2
+        [a3, b3] = mark(lTarget, tTarget, rr > 0 ? targetPx : na, cGood, "Target " + px(targetPx) + "  " + str.tostring(rr) + "R", line.style_solid)
+        lTarget := a3
+        tTarget := b3
+    if showLimit
+        [a4, b4] = mark(lDaily, tDaily, dailyPx, cBad, "Daily limit hit at " + px(dailyPx), line.style_dashed)
+        lDaily := a4
+        tDaily := b4
+        [a5, b5] = mark(lMax, tMax, maxPx, color.new(#a32d31, 0), "Max loss hit at " + px(maxPx), line.style_dotted)
+        lMax := a5
+        tMax := b5
+
+// ---------- panel ----------
+pos = switch tablePos
+    "Bottom right" => position.bottom_right
+    "Top left" => position.top_left
+    "Bottom left" => position.bottom_left
+    => position.top_right
+
+var table t = table.new(pos, 2, 10, bgcolor = cBg, border_color = color.new(#2a2d33, 0), border_width = 1, frame_color = color.new(#2a2d33, 0), frame_width = 1)
+
+row(int r, string k, string v, color vc) =>
+    table.cell(t, 0, r, k, text_color = cMute, text_size = size.small, text_halign = text.align_left)
+    table.cell(t, 1, r, v, text_color = vc, text_size = size.small, text_halign = text.align_right)
+
+if barstate.islast
+    table.cell(t, 0, 0, "Prop Risk Guard", text_color = cText, text_size = size.normal, text_halign = text.align_left)
+    table.cell(t, 1, 0, dir + " " + syminfo.ticker, text_color = isLong ? cGood : cBad, text_size = size.small, text_halign = text.align_right)
+    row(1, "Max size", units > 0 ? qty(units) + " units" : "Don't trade", units > 0 ? cText : cBad)
+    row(2, "Risk if stopped", usd(riskUsd) + (capped ? " (capped)" : ""), capped ? cWarn : cText)
+    row(3, "Stop distance", px(stopD), cText)
+    row(4, "Position value", usd(notional) + "  (" + str.tostring(lev, "0.0") + "x)", cText)
+    row(5, "Daily room left", hasDll ? usd(dailyRoom) + " of " + usd(dllAllow) : "No daily limit", not hasDll ? cMute : dailyRoom <= dllAllow * 0.25 ? cBad : dailyRoom <= dllAllow * 0.5 ? cWarn : cGood)
+    row(6, "Max loss room left", usd(maxRoom), maxRoom <= accSize * mllPct / 400 ? cBad : maxRoom <= accSize * mllPct / 200 ? cWarn : cGood)
+    row(7, "Stop-outs left today", na(tradesLeft) ? "-" : str.tostring(tradesLeft), na(tradesLeft) ? cMute : tradesLeft <= 1 ? cBad : tradesLeft <= 2 ? cWarn : cGood)
+    row(8, "Daily limit hit at", px(dailyPx), cBad)
+    table.cell(t, 0, 9, "closerfunded.com/tools", text_color = cMute, text_size = size.tiny, text_halign = text.align_left)
+    table.cell(t, 1, 9, room <= 0 ? "Limit reached: stop" : capped ? "Size cut to protect your day" : "", text_color = room <= 0 ? cBad : cWarn, text_size = size.tiny, text_halign = text.align_right)
