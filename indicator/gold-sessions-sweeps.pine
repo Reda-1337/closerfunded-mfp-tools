@@ -1,0 +1,142 @@
+//@version=6
+// Closer Sessions & Sweeps
+// Free from https://closerfunded.com - MIT licence.
+// Boxes the Asia, London and New York sessions, keeps each session's high and
+// low on the chart until price takes it, and marks the sweep when it happens.
+// Also draws the previous day and week highs and lows and today's open.
+// Built for gold, works on any market. It only reads the chart.
+indicator("Closer Sessions & Sweeps", shorttitle = "Sessions", overlay = true, max_boxes_count = 60, max_lines_count = 300, max_labels_count = 300)
+
+// ---------- inputs ----------
+const string G_S = "Sessions (New York time by default)"
+tz       = input.string("America/New_York", "Time zone", group = G_S, tooltip = "Session times below are in this time zone.")
+asiaOn   = input.bool(true, "Asia", inline = "a", group = G_S)
+asiaSpec = input.session("2000-0000", "", inline = "a", group = G_S)
+asiaCol  = input.color(#8b7cf6, "", inline = "a", group = G_S)
+lonOn    = input.bool(true, "London", inline = "l", group = G_S)
+lonSpec  = input.session("0200-0500", "", inline = "l", group = G_S)
+lonCol   = input.color(#3b9cf6, "", inline = "l", group = G_S)
+nyOn     = input.bool(true, "New York", inline = "n", group = G_S)
+nySpec   = input.session("0700-1000", "", inline = "n", group = G_S)
+nyCol    = input.color(#f5b83d, "", inline = "n", group = G_S)
+boxFill  = input.int(90, "Box transparency", minval = 0, maxval = 100, group = G_S)
+
+const string G_W = "Sweeps"
+keepLevels = input.bool(true, "Keep each session's high and low until price takes it", group = G_W)
+showSweep  = input.bool(true, "Mark the sweep", group = G_W)
+
+const string G_K = "Key levels"
+showPD   = input.bool(true, "Previous day high and low", group = G_K)
+showPW   = input.bool(true, "Previous week high and low", group = G_K)
+showOpen = input.bool(true, "Today's open", group = G_K)
+keyCol   = input.color(#9a978f, "Level colour", group = G_K)
+
+// ---------- sessions ----------
+type Sess
+    string name
+    color col
+    float hi = na
+    float lo = na
+    box bx = na
+    line hl = na
+    line ll = na
+    bool live = false
+    bool hiOpen = false
+    bool loOpen = false
+
+isIntraday = timeframe.isintraday and timeframe.in_seconds() <= 3600
+
+inSess(string spec) =>
+    not na(time(timeframe.period, spec, tz))
+
+sweepMark(Sess s, bool isHigh) =>
+    if showSweep
+        label.new(bar_index, isHigh ? high : low, s.name + (isHigh ? " high swept" : " low swept"), style = isHigh ? label.style_label_down : label.style_label_up, color = color.new(s.col, 75), textcolor = s.col, size = size.tiny)
+
+method step(Sess s, bool on, bool inNow) =>
+    if on and isIntraday
+        if inNow and not s.live
+            // A new session starts: the last one's lines stop where they are.
+            s.hiOpen := false
+            s.loOpen := false
+            s.live := true
+            s.hi := high
+            s.lo := low
+            s.bx := box.new(bar_index, high, bar_index, low, border_color = color.new(s.col, 45), bgcolor = color.new(s.col, boxFill), text = s.name, text_color = color.new(s.col, 25), text_size = size.small, text_halign = text.align_left, text_valign = text.align_top)
+        else if inNow
+            s.hi := math.max(s.hi, high)
+            s.lo := math.min(s.lo, low)
+            box.set_top(s.bx, s.hi)
+            box.set_bottom(s.bx, s.lo)
+            box.set_right(s.bx, bar_index)
+        else if s.live
+            // First candle after the session closes.
+            s.live := false
+            if keepLevels
+                s.hl := line.new(bar_index - 1, s.hi, bar_index, s.hi, color = color.new(s.col, 20), style = line.style_dashed)
+                s.ll := line.new(bar_index - 1, s.lo, bar_index, s.lo, color = color.new(s.col, 20), style = line.style_dashed)
+                s.hiOpen := true
+                s.loOpen := true
+        if not s.live
+            if s.hiOpen
+                line.set_x2(s.hl, bar_index)
+                if high > s.hi
+                    s.hiOpen := false
+                    sweepMark(s, true)
+            if s.loOpen
+                line.set_x2(s.ll, bar_index)
+                if low < s.lo
+                    s.loOpen := false
+                    sweepMark(s, false)
+
+var Sess asia = Sess.new("Asia", asiaCol)
+var Sess lon  = Sess.new("London", lonCol)
+var Sess ny   = Sess.new("New York", nyCol)
+
+asia.step(asiaOn, inSess(asiaSpec))
+lon.step(lonOn, inSess(lonSpec))
+ny.step(nyOn, inSess(nySpec))
+
+// ---------- previous day and week ----------
+[pdh, pdl, dOpen, dStart] = request.security(syminfo.tickerid, "D", [high[1], low[1], open, time], lookahead = barmerge.lookahead_on)
+[pwh, pwl, wStart] = request.security(syminfo.tickerid, "W", [high[1], low[1], time], lookahead = barmerge.lookahead_on)
+
+// Mark the first time today that price takes yesterday's high or low.
+newDay = ta.change(dStart) != 0
+var bool pdhTaken = false
+var bool pdlTaken = false
+if newDay
+    pdhTaken := false
+    pdlTaken := false
+if showPD and showSweep and isIntraday
+    if not pdhTaken and high > pdh and not newDay
+        pdhTaken := true
+        label.new(bar_index, high, "Prev day high swept", style = label.style_label_down, color = color.new(keyCol, 75), textcolor = keyCol, size = size.tiny)
+    if not pdlTaken and low < pdl and not newDay
+        pdlTaken := true
+        label.new(bar_index, low, "Prev day low swept", style = label.style_label_up, color = color.new(keyCol, 75), textcolor = keyCol, size = size.tiny)
+
+var line[] keyLines = array.new<line>()
+var label[] keyLabels = array.new<label>()
+
+level(int x1, float y, string txt, string st) =>
+    if not na(y)
+        int x2 = time + int(timeframe.in_seconds() * 1000 * 12)
+        keyLines.push(line.new(x1, y, x2, y, xloc = xloc.bar_time, color = color.new(keyCol, 25), style = st))
+        keyLabels.push(label.new(x2, y, txt + "  " + str.tostring(y, format.mintick), xloc = xloc.bar_time, style = label.style_label_left, color = color.new(keyCol, 85), textcolor = keyCol, size = size.tiny))
+
+if barstate.islast
+    for l in keyLines
+        line.delete(l)
+    for b in keyLabels
+        label.delete(b)
+    keyLines.clear()
+    keyLabels.clear()
+    if showPD
+        level(dStart, pdh, "Prev day high", line.style_solid)
+        level(dStart, pdl, "Prev day low", line.style_solid)
+    if showPW
+        level(wStart, pwh, "Prev week high", line.style_dotted)
+        level(wStart, pwl, "Prev week low", line.style_dotted)
+    if showOpen
+        level(dStart, dOpen, "Today open", line.style_dashed)

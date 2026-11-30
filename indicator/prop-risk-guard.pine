@@ -29,9 +29,9 @@ rr        = input.float(2.0, "Target (reward : risk)", minval = 0, step = 0.5, g
 feePct    = input.float(0.005, "Fee per fill (%)", minval = 0, step = 0.001, group = G_TRADE, tooltip = "0.005% is the gold and oil rate on MyFundedPerps Elite.")
 
 const string G_LOOK = "Display"
-showLines = input.bool(true, "Draw lines on the chart", group = G_LOOK)
-showLimit = input.bool(true, "Draw the daily and max loss prices", group = G_LOOK)
-tablePos  = input.string("Top right", "Panel position", options = ["Top right", "Bottom right", "Top left", "Bottom left"], group = G_LOOK)
+showLines = input.bool(false, "Draw entry, stop and target lines", group = G_LOOK)
+showLimit = input.bool(false, "Draw the daily and max loss prices (the chart shows these once you are in a trade)", group = G_LOOK)
+tablePos  = input.string("Bottom left", "Panel position", options = ["Bottom left", "Top left", "Bottom right", "Top right"], group = G_LOOK)
 
 // ---------- maths ----------
 atrVal  = ta.atr(atrLen)
@@ -125,25 +125,20 @@ if barstate.islast
 pos = switch tablePos
     "Bottom right" => position.bottom_right
     "Top left" => position.top_left
-    "Bottom left" => position.bottom_left
-    => position.top_right
+    "Top right" => position.top_right
+    => position.bottom_left
 
-var table t = table.new(pos, 2, 10, bgcolor = cBg, border_color = color.new(#2a2d33, 0), border_width = 1, frame_color = color.new(#2a2d33, 0), frame_width = 1)
+var table t = table.new(pos, 2, 6, bgcolor = cBg, border_color = color.new(#2a2d33, 0), border_width = 1, frame_color = color.new(#2a2d33, 0), frame_width = 1)
 
 row(int r, string k, string v, color vc) =>
     table.cell(t, 0, r, k, text_color = cMute, text_size = size.small, text_halign = text.align_left)
     table.cell(t, 1, r, v, text_color = vc, text_size = size.small, text_halign = text.align_right)
 
 if barstate.islast
-    table.cell(t, 0, 0, "Prop Risk Guard", text_color = cText, text_size = size.normal, text_halign = text.align_left)
-    table.cell(t, 1, 0, dir + " " + syminfo.ticker, text_color = isLong ? cGood : cBad, text_size = size.small, text_halign = text.align_right)
+    table.cell(t, 0, 0, "Before you enter", text_color = cText, text_size = size.small, text_halign = text.align_left)
+    table.cell(t, 1, 0, dir + ", stop " + px(stopD), text_color = isLong ? cGood : cBad, text_size = size.small, text_halign = text.align_right)
     row(1, "Max size", units > 0 ? qty(units) + " units" : "Don't trade", units > 0 ? cText : cBad)
-    row(2, "Risk if stopped", usd(riskUsd) + (capped ? " (capped)" : ""), capped ? cWarn : cText)
-    row(3, "Stop distance", px(stopD), cText)
-    row(4, "Position value", usd(notional) + "  (" + str.tostring(lev, "0.0") + "x)", cText)
-    row(5, "Daily room left", hasDll ? usd(dailyRoom) + " of " + usd(dllAllow) : "No daily limit", not hasDll ? cMute : dailyRoom <= dllAllow * 0.25 ? cBad : dailyRoom <= dllAllow * 0.5 ? cWarn : cGood)
-    row(6, "Max loss room left", usd(maxRoom), maxRoom <= accSize * mllPct / 400 ? cBad : maxRoom <= accSize * mllPct / 200 ? cWarn : cGood)
-    row(7, "Stop-outs left today", na(tradesLeft) ? "-" : str.tostring(tradesLeft), na(tradesLeft) ? cMute : tradesLeft <= 1 ? cBad : tradesLeft <= 2 ? cWarn : cGood)
-    row(8, "Daily limit hit at", px(dailyPx), cBad)
-    table.cell(t, 0, 9, "closerfunded.com/tools", text_color = cMute, text_size = size.tiny, text_halign = text.align_left)
-    table.cell(t, 1, 9, room <= 0 ? "Limit reached: stop" : capped ? "Size cut to protect your day" : "", text_color = room <= 0 ? cBad : cWarn, text_size = size.tiny, text_halign = text.align_right)
+    row(2, "Risk if stopped", usd(riskUsd) + (capped ? " (cut to protect your day)" : ""), capped ? cWarn : cText)
+    row(3, "Daily room left", hasDll ? usd(dailyRoom) + " of " + usd(dllAllow) : "No daily limit", not hasDll ? cMute : dailyRoom <= dllAllow * 0.25 ? cBad : dailyRoom <= dllAllow * 0.5 ? cWarn : cGood)
+    row(4, "Stop-outs left today", na(tradesLeft) ? "-" : str.tostring(tradesLeft), na(tradesLeft) ? cMute : tradesLeft <= 1 ? cBad : tradesLeft <= 2 ? cWarn : cGood)
+    row(5, "Max loss room left", usd(maxRoom) + (room <= 0 ? "  Limit reached: stop" : ""), maxRoom <= accSize * mllPct / 400 ? cBad : maxRoom <= accSize * mllPct / 200 ? cWarn : cGood)

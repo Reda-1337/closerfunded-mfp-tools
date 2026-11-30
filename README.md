@@ -12,9 +12,9 @@ to keep everything on their own PC:
 
 - `risk-alert.mjs` watches your accounts and warns you before a limit is hit.
 - `mfp-sync.mjs` exports your accounts and trades for the journal.
-- `indicator/prop-risk-guard.pine` is a chart indicator for the MyFundedPerps
-  Scripts page: max size for your stop and the price where a trade would hit
-  your daily limit. See [indicator/README.md](indicator/README.md).
+- `indicator/` has two chart indicators for the MyFundedPerps
+  Scripts page: session ranges with sweeps, and a pre-trade sizing panel.
+  See [indicator/README.md](indicator/README.md).
 
 ## Risk alert script
 
