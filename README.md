@@ -1,11 +1,26 @@
-# MyFundedPerps risk alert (read-only)
+# Closer Funded tools for MyFundedPerps (read-only)
+
+Free tools for MyFundedPerps traders, built on the MyFundedPerps API.
+
+**Most traders don't need anything from this repo.** Both tools run in the browser with nothing to install:
+
+- **Risk alert:** https://closerfunded.com/tools/risk-alert
+- **Trading journal with one-click MyFundedPerps sync:** https://closerfunded.com/tools/trading-journal
+
+This repo has the same tools as small Node.js scripts, for traders who prefer
+to keep everything on their own PC:
+
+- `risk-alert.mjs` watches your accounts and warns you before a limit is hit.
+- `mfp-sync.mjs` exports your accounts and trades for the journal.
+
+## Risk alert script
 
 Most funded accounts aren't lost to one bad idea. They're lost to the trade
 after the trade that should have been the last one of the day. This tool
 watches your MyFundedPerps accounts and warns you **before** you reach the
 daily loss floor or the max loss floor, while there's still room to stop.
 
-It shows a Windows notification, beeps, and prints a live table of every
+It shows a Windows notification, plays a sound, and prints a live table of every
 account's room to each floor. It uses MyFundedPerps' own risk snapshot
 (`GET /v1/accounts/{id}`), so the numbers are the firm's numbers, not an
 estimate.
