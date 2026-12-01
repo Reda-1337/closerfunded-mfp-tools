@@ -7,6 +7,10 @@ chart: they can't see your account or place, change or close trades.
 
 Built for gold, works on any market, on charts of 1 hour and below.
 
+**Add it on MyFundedPerps with share code `MFP-ZVZS-BNVY`** (Scripts → share code field → Add),
+or open the [shared page](https://myfundedperpetuals.com/scripts/shared/Me7XfeLbNjjogM52e9Vjiy4tac4SGZ_9wjez7bNBfDk)
+and select **Copy To My Scripts**.
+
 - Boxes the **Asia, London and New York** sessions (New York time; change the
   times and colours in Inputs).
 - Keeps each session's **high and low** on the chart as a dashed line until
