@@ -1,6 +1,6 @@
 # Closer Funded chart indicators for MyFundedPerps
 
-Two free Pine indicators for the MyFundedPerps trade chart. Both only read the
+Three free Pine indicators for the MyFundedPerps trade chart. Both only read the
 chart: they can't see your account or place, change or close trades.
 
 ## Closer Sessions & Sweeps (`gold-sessions-sweeps.pine`)
@@ -17,6 +17,22 @@ and select **Copy To My Scripts**.
   price takes it, then marks the sweep: "London high swept".
 - Draws the **previous day high and low**, the **previous week high and low**
   and **today's open**, and marks the first sweep of yesterday's high or low.
+
+## Closer Trade Checklist (`trade-checklist.pine`)
+
+A pre-trade checklist in a panel. A trade is ready only when every box is ticked:
+
+- **Gold**, on a **trading day** (Friday and the weekend off by default)
+- Inside **your session** (default 16:00-21:00 UTC, the New York session)
+- **Losses today** below your limit (type them in; one loss and it says stop)
+- **Trend** agrees: price above the fast EMA and the slow MA for longs, below both for shorts
+- A level was **swept and reclaimed**: the Asia, London or previous-day low for a
+  long (high for a short), taken within the last bars and closed back beyond it
+
+When it's ready, the panel shows the **entry**, a **stop beyond the sweep** (plus
+an ATR buffer), the **target** in R and the **size** for your risk, and marks the
+bar. Pick **Evaluation** or **Funded** in Inputs: same setup, different risk.
+Alerts fire when a long or short becomes ready.
 
 ## Closer Prop Risk Guard (`prop-risk-guard.pine`)
 

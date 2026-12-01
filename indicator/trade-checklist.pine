@@ -1,0 +1,183 @@
+//@version=6
+// Closer Trade Checklist
+// Free from https://closerfunded.com - MIT licence.
+// A pre-trade checklist on the chart: right session, right day, gold, no loss
+// today, trend agrees, and a level was swept and reclaimed. When every box is
+// ticked it shows the entry, a stop beyond the sweep, the target and the size
+// for your risk. It only reads the chart and never places a trade.
+indicator("Closer Trade Checklist", shorttitle = "Checklist", overlay = true, max_lines_count = 50, max_labels_count = 100)
+
+// ---------- inputs ----------
+const string G_A = "Account"
+stage    = input.string("Evaluation", "Stage", options = ["Evaluation", "Funded"], group = G_A, tooltip = "Evaluation uses the evaluation risk, Funded the funded risk. Same setups, different size.")
+riskEval = input.float(280, "Risk per trade, evaluation ($)", minval = 1, group = G_A)
+riskFund = input.float(125, "Risk per trade, funded ($)", minval = 1, group = G_A)
+rr       = input.float(1.8, "Target (R multiple)", minval = 0.5, step = 0.1, group = G_A)
+feePct   = input.float(0.005, "Fee per fill (%)", minval = 0, step = 0.001, group = G_A)
+lossesToday = input.int(0, "Losses today", minval = 0, group = G_A, tooltip = "Type how many trades you lost today. One loss and the checklist says stop.")
+maxLosses   = input.int(1, "Stop for the day after this many losses", minval = 1, group = G_A)
+
+const string G_T = "When to trade"
+winSpec = input.session("1600-2100", "Trade window", group = G_T, tooltip = "Default is the New York session as your journal counts it: 16:00-21:00 UTC.")
+winTz   = input.string("Etc/UTC", "Window time zone", group = G_T)
+noFri   = input.bool(true, "No trades on Friday", group = G_T)
+noWkd   = input.bool(true, "No trades on Saturday and Sunday", group = G_T)
+goldOnly = input.bool(true, "Gold only", group = G_T)
+
+const string G_R = "Trend"
+emaLen  = input.int(20, "Fast EMA", minval = 1, group = G_R)
+slowLen = input.int(200, "Slow MA", minval = 2, group = G_R)
+showMAs = input.bool(false, "Draw the two averages", group = G_R)
+
+const string G_L = "Levels and sweeps"
+asiaSpec = input.session("2000-0000", "Asia session (New York time)", group = G_L)
+lonSpec  = input.session("0200-0500", "London session (New York time)", group = G_L)
+lookback = input.int(12, "Sweep must be within this many bars", minval = 1, group = G_L)
+bufAtr   = input.float(0.3, "Stop buffer beyond the sweep (x ATR)", minval = 0, step = 0.05, group = G_L)
+
+const string G_V = "Display"
+pos     = input.string("Top right", "Panel position", options = ["Top right", "Top left", "Bottom right", "Bottom left"], group = G_V)
+drawPlan = input.bool(true, "Draw entry, stop and target when ready", group = G_V)
+
+// ---------- levels ----------
+const string NY = "America/New_York"
+inS(string spec) =>
+    not na(time(timeframe.period, spec, NY))
+
+var float aHiRun = na
+var float aLoRun = na
+var float asiaHi = na
+var float asiaLo = na
+inAsia = inS(asiaSpec)
+if inAsia and not inAsia[1]
+    aHiRun := high
+    aLoRun := low
+else if inAsia
+    aHiRun := math.max(aHiRun, high)
+    aLoRun := math.min(aLoRun, low)
+if not inAsia and inAsia[1]
+    asiaHi := aHiRun
+    asiaLo := aLoRun
+
+var float lHiRun = na
+var float lLoRun = na
+var float lonHi = na
+var float lonLo = na
+inLon = inS(lonSpec)
+if inLon and not inLon[1]
+    lHiRun := high
+    lLoRun := low
+else if inLon
+    lHiRun := math.max(lHiRun, high)
+    lLoRun := math.min(lLoRun, low)
+if not inLon and inLon[1]
+    lonHi := lHiRun
+    lonLo := lLoRun
+
+pdh = request.security(syminfo.tickerid, "D", high[1], lookahead = barmerge.lookahead_on)
+pdl = request.security(syminfo.tickerid, "D", low[1], lookahead = barmerge.lookahead_on)
+
+// ---------- checks ----------
+ema  = ta.ema(close, emaLen)
+slow = ta.sma(close, slowLen)
+atr  = ta.atr(14)
+plot(showMAs ? ema : na, "Fast EMA", color.new(#f5a623, 0))
+plot(showMAs ? slow : na, "Slow MA", color.new(#9a978f, 0))
+
+dow = dayofweek(time, winTz)
+dayOk = not ((noFri and dow == dayofweek.friday) or (noWkd and (dow == dayofweek.saturday or dow == dayofweek.sunday)))
+winOk = not na(time(timeframe.period, winSpec, winTz))
+symOk = not goldOnly or str.contains(str.upper(syminfo.ticker), "XAU") or str.contains(str.upper(syminfo.ticker), "GOLD")
+lossOk = lossesToday < maxLosses
+upTrend = close > ema and close > slow
+dnTrend = close < ema and close < slow
+
+swingLo = ta.lowest(low, lookback)
+swingHi = ta.highest(high, lookback)
+
+// The swept level closest to price: low levels for longs, high levels for shorts.
+sweptBelow(float lvl, float best) =>
+    ok = not na(lvl) and swingLo < lvl and close > lvl
+    ok and (na(best) or lvl > best) ? lvl : best
+sweptAbove(float lvl, float best) =>
+    ok = not na(lvl) and swingHi > lvl and close < lvl
+    ok and (na(best) or lvl < best) ? lvl : best
+
+float longLvl = na
+longLvl := sweptBelow(asiaLo, longLvl)
+longLvl := sweptBelow(lonLo, longLvl)
+longLvl := sweptBelow(pdl, longLvl)
+float shortLvl = na
+shortLvl := sweptAbove(asiaHi, shortLvl)
+shortLvl := sweptAbove(lonHi, shortLvl)
+shortLvl := sweptAbove(pdh, shortLvl)
+
+lvlName(float v) =>
+    v == asiaLo or v == asiaHi ? "Asia" : v == lonLo or v == lonHi ? "London" : "Prev day"
+
+longSweep  = not na(longLvl)
+shortSweep = not na(shortLvl)
+baseOk = symOk and dayOk and winOk and lossOk
+longOk  = baseOk and upTrend and longSweep
+shortOk = baseOk and dnTrend and shortSweep
+
+// ---------- plan ----------
+risk = stage == "Evaluation" ? riskEval : riskFund
+isLong = longOk or (not shortOk and upTrend)
+entry = close
+stop  = isLong ? swingLo - atr * bufAtr : swingHi + atr * bufAtr
+dist  = math.abs(entry - stop)
+perUnit = dist + entry * feePct / 100 * 2
+units = perUnit > 0 ? risk / perUnit : na
+target = isLong ? entry + dist * rr : entry - dist * rr
+ready = longOk or shortOk
+
+// ---------- panel ----------
+tick(bool b) =>
+    b ? "✓" : "✗"
+col(bool b) =>
+    b ? color.new(#2fbf71, 0) : color.new(#ef5350, 0)
+tpos = pos == "Top right" ? position.top_right : pos == "Top left" ? position.top_left : pos == "Bottom right" ? position.bottom_right : position.bottom_left
+var table t = table.new(tpos, 2, 12, bgcolor = color.new(#111418, 8), border_color = color.new(#2a2f36, 0), border_width = 1, frame_color = color.new(#2a2f36, 0), frame_width = 1)
+
+row(int r, string k, string v, color c) =>
+    table.cell(t, 0, r, k, text_color = color.new(#c9c6bf, 0), text_size = size.small, text_halign = text.align_left)
+    table.cell(t, 1, r, v, text_color = c, text_size = size.small, text_halign = text.align_left)
+
+if barstate.islast
+    string head = not lossOk ? "STOP: done for today" : not symOk ? "NO TRADE: not gold" : not dayOk ? "NO TRADE: day off" : not winOk ? "WAIT: outside your window" : longOk ? "LONG ready" : shortOk ? "SHORT ready" : "WAIT for a sweep with the trend"
+    color hc = ready ? color.new(#2fbf71, 0) : not lossOk or not symOk or not dayOk ? color.new(#ef5350, 0) : color.new(#f5b83d, 0)
+    table.cell(t, 0, 0, "Checklist · " + stage, text_color = color.new(#f5b83d, 0), text_size = size.small, text_halign = text.align_left)
+    table.cell(t, 1, 0, head, text_color = hc, text_size = size.small, text_halign = text.align_left)
+    row(1, "Gold", tick(symOk), col(symOk))
+    row(2, "Trading day", tick(dayOk), col(dayOk))
+    row(3, "Your session", tick(winOk), col(winOk))
+    row(4, "Losses today", str.tostring(lossesToday) + " of " + str.tostring(maxLosses), col(lossOk))
+    row(5, "Trend", upTrend ? "✓ up" : dnTrend ? "✓ down" : "✗ mixed", col(upTrend or dnTrend))
+    string sw = longSweep and upTrend ? "✓ " + lvlName(longLvl) + " low" : shortSweep and dnTrend ? "✓ " + lvlName(shortLvl) + " high" : "✗ not yet"
+    row(6, "Swept + reclaimed", sw, col((longSweep and upTrend) or (shortSweep and dnTrend)))
+    row(7, "Entry", ready ? str.tostring(entry, format.mintick) : "—", color.new(#e8e6e1, 0))
+    row(8, "Stop (beyond sweep)", ready ? str.tostring(stop, format.mintick) : "—", color.new(#ef5350, 0))
+    row(9, "Target " + str.tostring(rr) + "R", ready ? str.tostring(target, format.mintick) : "—", color.new(#2fbf71, 0))
+    row(10, "Size for $" + str.tostring(risk, "#"), ready ? str.tostring(units, "#.##") + " units" : "—", color.new(#e8e6e1, 0))
+    row(11, "Rule", "Same setup in both stages. Only size changes.", color.new(#9a978f, 0))
+
+// ---------- signals ----------
+newLong  = longOk and not longOk[1]
+newShort = shortOk and not shortOk[1]
+plotshape(newLong, "Long ready", shape.triangleup, location.belowbar, color.new(#2fbf71, 0), size = size.small)
+plotshape(newShort, "Short ready", shape.triangledown, location.abovebar, color.new(#ef5350, 0), size = size.small)
+alertcondition(newLong, "Checklist: long ready", "Checklist passed for a LONG. Check the panel for entry, stop, target and size.")
+alertcondition(newShort, "Checklist: short ready", "Checklist passed for a SHORT. Check the panel for entry, stop, target and size.")
+
+var line lE = na
+var line lS = na
+var line lT = na
+if barstate.islast and drawPlan
+    line.delete(lE)
+    line.delete(lS)
+    line.delete(lT)
+    if ready
+        lE := line.new(bar_index - 5, entry, bar_index + 15, entry, color = color.new(#e8e6e1, 0), style = line.style_dotted)
+        lS := line.new(bar_index - 5, stop, bar_index + 15, stop, color = color.new(#ef5350, 0), width = 2)
+        lT := line.new(bar_index - 5, target, bar_index + 15, target, color = color.new(#2fbf71, 0), width = 2)
