@@ -23,7 +23,8 @@ and select **Copy To My Scripts**.
 A pre-trade checklist in a panel. A trade is ready only when every box is ticked:
 
 - **Gold**, on a **trading day** (Friday and the weekend off by default)
-- Inside **your session** (default 16:00-21:00 UTC, the New York session)
+- Inside **your session** (default 07:00-16:00 New York time, daylight saving handled); the panel shows the time now and your window
+- Built for **5m-15m** charts: the sweep look-back is in minutes, and the panel warns on higher timeframes
 - **Losses today** below your limit (type them in; one loss and it says stop)
 - **Trend** agrees: price above the fast EMA and the slow MA for longs, below both for shorts
 - A level was **swept and reclaimed**: the Asia, London or previous-day low for a

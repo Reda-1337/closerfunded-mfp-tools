@@ -18,8 +18,8 @@ lossesToday = input.int(0, "Losses today", minval = 0, group = G_A, tooltip = "T
 maxLosses   = input.int(1, "Stop for the day after this many losses", minval = 1, group = G_A)
 
 const string G_T = "When to trade"
-winSpec = input.session("1600-2100", "Trade window", group = G_T, tooltip = "Default is the New York session as your journal counts it: 16:00-21:00 UTC.")
-winTz   = input.string("Etc/UTC", "Window time zone", group = G_T)
+winSpec = input.session("0700-1600", "Trade window", group = G_T, tooltip = "Default: the New York session, 07:00-16:00 New York time. Daylight saving is handled for you.")
+winTz   = input.string("America/New_York", "Window time zone", group = G_T, tooltip = "Any IANA zone, for example Europe/London or Etc/UTC.")
 noFri   = input.bool(true, "No trades on Friday", group = G_T)
 noWkd   = input.bool(true, "No trades on Saturday and Sunday", group = G_T)
 goldOnly = input.bool(true, "Gold only", group = G_T)
@@ -32,12 +32,16 @@ showMAs = input.bool(false, "Draw the two averages", group = G_R)
 const string G_L = "Levels and sweeps"
 asiaSpec = input.session("2000-0000", "Asia session (New York time)", group = G_L)
 lonSpec  = input.session("0200-0500", "London session (New York time)", group = G_L)
-lookback = input.int(12, "Sweep must be within this many bars", minval = 1, group = G_L)
+lookMin  = input.int(90, "Sweep must be within the last (minutes)", minval = 1, group = G_L, tooltip = "Works the same on every timeframe: 90 minutes is 18 bars on 5m and 6 bars on 15m.")
 bufAtr   = input.float(0.3, "Stop buffer beyond the sweep (x ATR)", minval = 0, step = 0.05, group = G_L)
 
 const string G_V = "Display"
 pos     = input.string("Top right", "Panel position", options = ["Top right", "Top left", "Bottom right", "Bottom left"], group = G_V)
 drawPlan = input.bool(true, "Draw entry, stop and target when ready", group = G_V)
+
+tfSec = timeframe.in_seconds()
+lookback = math.max(1, math.round(lookMin * 60 / tfSec))
+tfOk = tfSec <= 900
 
 // ---------- levels ----------
 const string NY = "America/New_York"
@@ -151,7 +155,9 @@ if barstate.islast
     table.cell(t, 1, 0, head, text_color = hc, text_size = size.small, text_halign = text.align_left)
     row(1, "Gold", tick(symOk), col(symOk))
     row(2, "Trading day", tick(dayOk), col(dayOk))
-    row(3, "Your session", tick(winOk), col(winOk))
+    string nowTxt = str.format_time(timenow, "HH:mm", winTz)
+    string winTxt = str.substring(winSpec, 0, 2) + ":" + str.substring(winSpec, 2, 4) + "-" + str.substring(winSpec, 5, 7) + ":" + str.substring(winSpec, 7, 9)
+    row(3, "Your session", (winOk ? "✓ " : "✗ ") + nowTxt + " (window " + winTxt + ")", col(winOk))
     row(4, "Losses today", str.tostring(lossesToday) + " of " + str.tostring(maxLosses), col(lossOk))
     row(5, "Trend", upTrend ? "✓ up" : dnTrend ? "✓ down" : "✗ mixed", col(upTrend or dnTrend))
     string sw = longSweep and upTrend ? "✓ " + lvlName(longLvl) + " low" : shortSweep and dnTrend ? "✓ " + lvlName(shortLvl) + " high" : "✗ not yet"
@@ -160,7 +166,7 @@ if barstate.islast
     row(8, "Stop (beyond sweep)", ready ? str.tostring(stop, format.mintick) : "—", color.new(#ef5350, 0))
     row(9, "Target " + str.tostring(rr) + "R", ready ? str.tostring(target, format.mintick) : "—", color.new(#2fbf71, 0))
     row(10, "Size for $" + str.tostring(risk, "#"), ready ? str.tostring(units, "#.##") + " units" : "—", color.new(#e8e6e1, 0))
-    row(11, "Rule", "Same setup in both stages. Only size changes.", color.new(#9a978f, 0))
+    row(11, "Rule", tfOk ? "Same setup in both stages. Only size changes." : "Best on 5m-15m: stops are too wide here", tfOk ? color.new(#9a978f, 0) : color.new(#f5b83d, 0))
 
 // ---------- signals ----------
 newLong  = longOk and not longOk[1]
